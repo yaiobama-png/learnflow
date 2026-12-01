@@ -27,6 +27,73 @@ function getDuration(start, end) {
   return Math.max(0, endMinutes - startMinutes);
 }
 
+function formatTimeLabel(value) {
+  if (!value) return 'Select time';
+  const [hourText, minute] = value.split(':');
+  const hour = Number(hourText);
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const displayHour = hour % 12 || 12;
+  return `${String(displayHour).padStart(2, '0')}:${minute} ${period}`;
+}
+
+function TimePicker({ label, value, onChange, buttonId }) {
+  const [open, setOpen] = useState(false);
+  const [hour, setHour] = useState(() => {
+    const h = Number((value || '09:00').split(':')[0]);
+    return String(h % 12 || 12).padStart(2, '0');
+  });
+  const [minute, setMinute] = useState(() => (value || '09:00').split(':')[1] || '00');
+  const [period, setPeriod] = useState(() => Number((value || '09:00').split(':')[0]) >= 12 ? 'PM' : 'AM');
+
+  function openPicker() {
+    const [h, m] = (value || '09:00').split(':');
+    const numericHour = Number(h);
+    setHour(String(numericHour % 12 || 12).padStart(2, '0'));
+    setMinute(m || '00');
+    setPeriod(numericHour >= 12 ? 'PM' : 'AM');
+    setOpen(true);
+  }
+
+  function confirmTime() {
+    let h = Number(hour) % 12;
+    if (period === 'PM') h += 12;
+    onChange(`${String(h).padStart(2, '0')}:${minute}`);
+    setOpen(false);
+  }
+
+  return (
+    <div className="minimal-field time-picker-field">
+      <label htmlFor={buttonId}>{label}</label>
+      <button id={buttonId} type="button" className="time-picker-trigger" onClick={openPicker} aria-haspopup="dialog" aria-expanded={open}>
+        <span className="time-picker-trigger-icon">◷</span>
+        <strong>{formatTimeLabel(value)}</strong>
+        <span className="time-picker-trigger-edit">Change</span>
+      </button>
+      {open && (
+        <div className="time-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+          <section className="time-picker-dialog" role="dialog" aria-modal="true" aria-labelledby={`${buttonId}-title`}>
+            <div className="time-picker-dialog-heading">
+              <div><h4 id={`${buttonId}-title`}>Select {label.toLowerCase()}</h4><p>Choose a time for your activity</p></div>
+              <button type="button" className="time-picker-close" onClick={() => setOpen(false)} aria-label="Close">×</button>
+            </div>
+            <div className="time-picker-display">
+              <strong>{hour}</strong><span>:</span><strong>{minute}</strong>
+              <div className="time-picker-period">
+                {['AM', 'PM'].map((item) => <button type="button" key={item} className={period === item ? 'selected' : ''} onClick={() => setPeriod(item)}>{item}</button>)}
+              </div>
+            </div>
+            <div className="time-picker-columns">
+              <div className="time-picker-column"><span>HOUR</span><div className="time-picker-options">{Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map((item) => <button type="button" key={item} className={hour === item ? 'selected' : ''} onClick={() => setHour(item)}>{item}</button>)}</div></div>
+              <div className="time-picker-column"><span>MINUTE</span><div className="time-picker-options">{Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0')).map((item) => <button type="button" key={item} className={minute === item ? 'selected' : ''} onClick={() => setMinute(item)}>{item}</button>)}</div></div>
+            </div>
+            <div className="time-picker-actions"><button type="button" className="time-picker-cancel" onClick={() => setOpen(false)}>Cancel</button><button type="button" className="time-picker-confirm" onClick={confirmTime}>Confirm time</button></div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -40,6 +107,7 @@ function App() {
   const [selectedDate, setSelectedDate] = useState(getToday());
 
   const [showForm, setShowForm] = useState(false);
+  const [showOptionalDetails, setShowOptionalDetails] = useState(false);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
   const [activePage, setActivePage] = useState('timetable');
 
@@ -409,6 +477,7 @@ function App() {
       ...emptyActivity,
       category: categories[0]?.name || '',
     });
+    setShowOptionalDetails(false);
     setShowForm(true);
     setMessage('');
   }
@@ -423,6 +492,7 @@ function App() {
       planned: activity.planned,
       actual: activity.actual,
     });
+    setShowOptionalDetails(Boolean(activity.endTime || activity.planned || activity.actual));
     setShowForm(true);
     setMessage('');
   }
@@ -1307,117 +1377,130 @@ function App() {
               {message && <p className="database-status">{message}</p>}
               {loading && <p>Loading activities...</p>}
 
-              {/* Activity Form */}
+              {/* Minimal Activity Form */}
               {showForm && !isHistory && (
-                <form className="activity-form" onSubmit={saveActivity}>
-                  <h3>
-                    {editingId
-                      ? 'Edit learning activity'
-                      : 'New learning activity'}
-                  </h3>
-
-                  <label>Activity title</label>
-                  <input
-                    required
-                    placeholder="What are you going to learn?"
-                    value={newActivity.title}
-                    onChange={(e) =>
-                      setNewActivity({ ...newActivity, title: e.target.value })
-                    }
-                  />
-
-                  <div className="form-grid">
+                <form className="activity-form minimal-activity-form" onSubmit={saveActivity}>
+                  <div className="minimal-form-heading">
                     <div>
-                      <label>Start time</label>
-                      <input
-                        type="time"
-                        required
-                        value={newActivity.time}
-                        onChange={(e) =>
-                          setNewActivity({
-                            ...newActivity,
-                            time: e.target.value,
-                          })
-                        }
-                      />
+                      <h3>{editingId ? 'Edit Activity' : 'Add Activity'}</h3>
+                      <p>What are you learning today?</p>
                     </div>
+                    <button
+                      type="button"
+                      className="minimal-close-button"
+                      aria-label="Close activity form"
+                      onClick={() => {
+                        setShowForm(false);
+                        setEditingId(null);
+                        setShowOptionalDetails(false);
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
 
-                    <div>
-                      <label>End time</label>
-                      <input
-                        type="time"
-                        value={newActivity.endTime}
+                  <div className="minimal-field">
+                    <label htmlFor="activity-title">Activity name</label>
+                    <input
+                      id="activity-title"
+                      required
+                      autoFocus
+                      placeholder="e.g. Learn SQL joins"
+                      value={newActivity.title}
+                      onChange={(e) =>
+                        setNewActivity({ ...newActivity, title: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="minimal-form-grid">
+                    <TimePicker
+                      label="Start time"
+                      buttonId="activity-start-time"
+                      value={newActivity.time}
+                      onChange={(time) => setNewActivity({ ...newActivity, time })}
+                    />
+
+                    <div className="minimal-field">
+                      <label htmlFor="activity-category">Category</label>
+                      <select
+                        id="activity-category"
+                        value={newActivity.category}
                         onChange={(e) =>
-                          setNewActivity({
-                            ...newActivity,
-                            endTime: e.target.value,
-                          })
+                          setNewActivity({ ...newActivity, category: e.target.value })
                         }
-                      />
+                      >
+                        <option value="">Uncategorized</option>
+                        {categories.map((category) => (
+                          <option key={category.id} value={category.name}>
+                            {category.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
-                  <label>Category</label>
-                  <select
-                    value={newActivity.category}
-                    onChange={(e) =>
-                      setNewActivity({
-                        ...newActivity,
-                        category: e.target.value,
-                      })
-                    }
+                  <button
+                    type="button"
+                    className="minimal-details-toggle"
+                    aria-expanded={showOptionalDetails}
+                    onClick={() => setShowOptionalDetails((current) => !current)}
                   >
-                    <option value="">Uncategorized</option>
-                    {categories.map((category) => (
-                      <option key={category.id} value={category.name}>
-                        {category.name}
-                      </option>
-                    ))}
-                  </select>
+                    <span>{showOptionalDetails ? '−' : '+'}</span>
+                    {showOptionalDetails ? 'Hide optional details' : 'Show more details (optional)'}
+                    <span className="minimal-toggle-chevron">{showOptionalDetails ? '⌃' : '⌄'}</span>
+                  </button>
 
-                  <label>What do you plan to learn?</label>
-                  <textarea
-                    placeholder="Write your learning plan..."
-                    value={newActivity.planned}
-                    onChange={(e) =>
-                      setNewActivity({
-                        ...newActivity,
-                        planned: e.target.value,
-                      })
-                    }
-                  />
+                  {showOptionalDetails && (
+                    <div className="minimal-optional-details">
+                      <TimePicker
+                        label="End time"
+                        buttonId="activity-end-time"
+                        value={newActivity.endTime}
+                        onChange={(time) => setNewActivity({ ...newActivity, endTime: time })}
+                      />
 
-                  <label>What did you actually learn?</label>
-                  <textarea
-                    placeholder="Write what you learned..."
-                    value={newActivity.actual}
-                    onChange={(e) =>
-                      setNewActivity({ ...newActivity, actual: e.target.value })
-                    }
-                  />
+                      <div className="minimal-field">
+                        <label htmlFor="activity-planned">Learning plan</label>
+                        <textarea
+                          id="activity-planned"
+                          placeholder="What do you plan to learn?"
+                          value={newActivity.planned}
+                          onChange={(e) =>
+                            setNewActivity({ ...newActivity, planned: e.target.value })
+                          }
+                        />
+                      </div>
 
-                  <div className="form-actions">
+                      <div className="minimal-field">
+                        <label htmlFor="activity-actual">Learning notes</label>
+                        <textarea
+                          id="activity-actual"
+                          placeholder="What did you actually learn?"
+                          value={newActivity.actual}
+                          onChange={(e) =>
+                            setNewActivity({ ...newActivity, actual: e.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="form-actions minimal-form-actions">
                     <button
                       type="button"
                       className="cancel-button"
                       onClick={() => {
                         setShowForm(false);
                         setEditingId(null);
+                        setShowOptionalDetails(false);
                       }}
                     >
                       Cancel
                     </button>
 
-                    <button
-                      className="primary-button"
-                      type="submit"
-                      disabled={saving}
-                    >
-                      {saving
-                        ? 'Saving...'
-                        : editingId
-                        ? 'Update activity'
-                        : 'Save activity'}
+                    <button className="primary-button" type="submit" disabled={saving}>
+                      {saving ? 'Saving...' : editingId ? 'Update Activity' : 'Save Activity'}
                     </button>
                   </div>
                 </form>
